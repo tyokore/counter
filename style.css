@@ -16,3 +16,7 @@ button[data-tap-key].subtracting{border-color:#98616a;background:#392b33}
 button[data-tap-key]:disabled{opacity:.55}
 .single .count-tile,.single .count-tile.number-view{grid-template-columns:1fr 1.25fr}
 .single .increment{min-height:67px}
+
+.version-link{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;gap:10px;padding:13px 12px;margin:0 0 13px;border:1px solid var(--line);background:var(--surface);border-radius:11px}
+.version-link strong{display:block;font-size:14px}.version-link small{display:block;font-size:12px;margin-top:3px}.version-link>span:last-child{font-size:23px;color:var(--muted)}
+.version-data{border:1px solid var(--line);border-radius:11px;overflow:hidden}.version-data>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 11px;background:#152128}.version-data>div+div{border-top:1px solid var(--line)}.version-data span{font-size:12px;color:var(--muted)}.version-data strong{color:var(--accent);font-size:18px;font-variant-numeric:tabular-nums}.version-status{font-size:13px;color:var(--muted);margin:14px 0;min-height:2.8em}.update-actions{display:grid;grid-template-columns:1fr;gap:8px}

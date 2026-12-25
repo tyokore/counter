@@ -1,5 +1,6 @@
 'use strict';
 const KEY='hana-counter-draft-v1';
+const APP_VERSION='0.1.4';
 const groups=[
  {title:'通常時',note:'自分で回したゲーム数で計算',single:true,items:[{key:'bell',label:'ベル',color:'#f2cc6c'}]},
  {title:'ボーナス中のスイカ',note:'回数を記録',items:[{key:'bigWatermelon',label:'BIG前半スイカ',color:'#74dca0'},{key:'regWatermelon',label:'REGスイカ',color:'#74dca0'}]},
@@ -16,7 +17,7 @@ let state={counts:defaults(),mode:'counter',vibration:true,showBell:true};
 let direction=1;
 try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved){for(const k of keys)state.counts[k]=sanitize(saved.counts?.[k]);state.mode=saved.mode==='number'?'number':'counter';state.vibration=saved.vibration!==false;state.showBell=saved.showBell!==false}}catch(e){}
 const $=id=>document.getElementById(id);
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state));$('save-indicator').textContent='端末内に一時保存'}catch(e){$('save-indicator').textContent='一時保存できません'}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));$('save-indicator').textContent='端末内に一時保存';return true}catch(e){$('save-indicator').textContent='一時保存できません';return false}}
 function vibrate(){try{if(state.vibration&&navigator.vibrate)navigator.vibrate(20)}catch(e){}}
 function n(k){return state.counts[k]}
 function rate(g,c,d=1){return g>0&&c>0?'1/'+(g/c).toFixed(d):'—'}
@@ -31,7 +32,7 @@ function renderGame(){
   out+='<div class="row-head">'+label+'</div>';
   for(let j=0;j<3;j++){
    const key=gameKeys[idx*3+j],name=label+' '+['ゲーム数','BIG','REG'][j];
-   out+='<div>'+(idx===1&&state.mode==='counter'?tapButton(key,name,'game-tap'):numInput(key,name))+'</div>'
+   out+='<div>'+(state.mode==='counter'?tapButton(key,name,'game-tap'):numInput(key,name))+'</div>'
   }
  }
  $('game-fields').innerHTML=out;
@@ -39,7 +40,7 @@ function renderGame(){
 function tile(item,group){const {key,label,color,rainbow}=item;const style=rainbow?'#b6a1ee':color||'var(--accent)';let out='<div class="count-tile'+(state.mode==='number'?' number-view':'')+'" style="--lamp:'+style+'"><div class="tile-label">'+(group.lamps?'<i class="'+(rainbow?'rainbow':'')+'"></i>':'')+label+'</div>';out+=state.mode==='number'?numInput(key,group.title+' '+label):tapButton(key,group.title+' '+label);if(group.lamps||group.single)out+='<div class="stat" data-stat="'+key+'">—</div>';out+='</div>';return out}
 function refreshDirection(){
  $('tap-actions').hidden=state.mode!=='counter';
- $('game-note').textContent=state.mode==='counter'?'打ち始めは直接入力':'台の表示数値を入力';
+ $('game-note').textContent=state.mode==='counter'?'数値をタップして±1':'台の表示数値を入力';
  document.querySelectorAll('[data-direction]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.direction)===direction)));
  document.querySelectorAll('[data-tap-key]').forEach(b=>{
   b.classList.toggle('subtracting',direction===-1);
@@ -59,12 +60,68 @@ function refresh(){
  const trials=n('retroTrials'),hits=n('retroHits'),retro=$('retro-stat');retro.textContent=hits>trials?'発生回数が条件回数を超えています。':'発生割合 '+percent(hits,trials);retro.classList.toggle('invalid',hits>trials);
  refreshDirection();
 }
-function update(key,v,fromStep=false){if(!keys.includes(key))return;const value=sanitize(v);if(n(key)===value)return;state.counts[key]=value;if(fromStep){vibrate();const input=document.querySelector('[data-num="'+key+'"]');if(input)input.value=String(value);const el=document.querySelector('[data-value="'+key+'"]');if(el)el.textContent=value;$('announcement').textContent=value+' 回'}refresh();save()}
-document.addEventListener('click',e=>{const btn=e.target.closest('button');if(!btn)return;if(btn.dataset.mode){if(state.mode!==btn.dataset.mode){state.mode=btn.dataset.mode;render();save()}return}if(btn.dataset.direction){direction=Number(btn.dataset.direction)===-1?-1:1;refreshDirection();return}if(btn.dataset.tapKey&&!btn.disabled&&state.mode==='counter'){update(btn.dataset.tapKey,n(btn.dataset.tapKey)+direction,true)}});
+function update(key,v,fromStep=false){if(!keys.includes(key))return;const value=sanitize(v);if(n(key)===value)return;state.counts[key]=value;if(fromStep){vibrate();const input=document.querySelector('[data-num="'+key+'"]');if(input)input.value=String(value);const el=document.querySelector('[data-value="'+key+'"]');if(el)el.textContent=String(value);$('announcement').textContent=value+' 回'}refresh();save()}
+function handleCounterTap(btn){if(btn?.dataset.tapKey&&!btn.disabled&&state.mode==='counter'){update(btn.dataset.tapKey,n(btn.dataset.tapKey)+direction,true);return true}return false}
+$('game-fields').addEventListener('click',e=>{const btn=e.target.closest('button[data-tap-key]');if(btn){e.stopPropagation();handleCounterTap(btn)}});
+document.addEventListener('click',e=>{const btn=e.target.closest('button');if(!btn)return;if(btn.dataset.mode){if(state.mode!==btn.dataset.mode){state.mode=btn.dataset.mode;render();save()}return}if(btn.dataset.direction){direction=Number(btn.dataset.direction)===-1?-1:1;refreshDirection();return}handleCounterTap(btn)});
 document.addEventListener('input',e=>{if(e.target.matches('[data-num]')){const input=e.target;if(input.value==='')update(input.dataset.num,0);else if(Number.isFinite(Number(input.value))){const v=sanitize(input.value);if(String(v)!==input.value)input.value=String(v);update(input.dataset.num,v)}}});
 document.addEventListener('change',e=>{if(e.target.matches('[data-num]'))e.target.value=String(n(e.target.dataset.num));if(e.target.id==='vibration'){state.vibration=e.target.checked;save()}if(e.target.id==='show-bell'){state.showBell=e.target.checked;render();save()}});
 $('settings-open').addEventListener('click',()=>$('settings-dialog').showModal());
 $('reset-open').addEventListener('click',()=>$('reset-dialog').showModal());
 $('reset-dialog').addEventListener('close',()=>{if($('reset-dialog').returnValue==='confirm'){state.counts=defaults();direction=1;render();save()}$('reset-dialog').returnValue=''});
-render();save();
-if('serviceWorker' in navigator&&location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+// The published version is checked from the network, not the offline cache.
+let publishedVersion=null,updateBusy=false;
+function isVersion(v){return typeof v==='string'&&/^\d+\.\d+\.\d+$/.test(v)}
+function compareVersion(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i]?1:-1}return 0}
+function canUpdate(){return publishedVersion!==null&&compareVersion(publishedVersion,APP_VERSION)>0}
+function updateControls(){ $('check-update').disabled=updateBusy;$('apply-update').disabled=updateBusy||!canUpdate(); }
+async function freshFetch(path){
+ const url=new URL(path,location.href);url.searchParams.set('_hana_check',String(Date.now()));
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+ try{const res=await fetch(url.href,{cache:'no-store',signal:controller.signal});if(!res.ok)throw new Error('HTTP '+res.status);return await res.text()}finally{clearTimeout(timer)}
+}
+async function readPublishedVersion(){
+ const data=JSON.parse(await freshFetch('./version.json'));
+ if(!isVersion(data.version))throw new Error('Invalid version');
+ return data.version;
+}
+async function checkVersion(){
+ if(updateBusy)return;
+ updateBusy=true;publishedVersion=null;updateControls();
+ $('latest-version').textContent='確認中';$('version-status').textContent='公開中のバージョンを確認しています…';
+ try{
+  if(location.protocol==='file:')throw new Error('Local file');
+  publishedVersion=await readPublishedVersion();
+  $('latest-version').textContent='v'+publishedVersion;
+  const cmp=compareVersion(publishedVersion,APP_VERSION);
+  $('version-status').textContent=cmp>0?'新しいバージョンがあります。':cmp===0?'現在、最新バージョンです。':'現在のアプリは公開版より新しいバージョンです。';
+ }catch(e){$('latest-version').textContent='確認できません';$('version-status').textContent=location.protocol==='file:'?'公開URLから開いて確認してください。':'更新を確認できませんでした。通信状況を確認して、もう一度お試しください。'}
+ finally{updateBusy=false;updateControls()}
+}
+async function applyVersion(){
+ if(updateBusy||!canUpdate())return;
+ updateBusy=true;updateControls();$('version-status').textContent='最新版を準備しています…';
+ try{
+  const latest=await readPublishedVersion();
+  if(compareVersion(latest,APP_VERSION)<=0){publishedVersion=latest;$('latest-version').textContent='v'+latest;$('version-status').textContent='新しいバージョンはありません。';return}
+  const html=await freshFetch('./index.html');
+  if(!html.includes('data-app-version="'+latest+'"'))throw new Error('Deployment not ready');
+  if(!save()){$('version-status').textContent='入力データを保存できないため更新を中止しました。';return}
+  if('serviceWorker' in navigator){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update()}
+  $('version-status').textContent='読み込み直しています…';
+  const url=new URL(location.href);url.searchParams.set('_hana_upgrade',String(Date.now()));
+  location.replace(url.href);
+ }catch(e){$('version-status').textContent='更新を完了できませんでした。公開処理の完了や通信状況を確認して再度お試しください。'}
+ finally{updateBusy=false;updateControls()}
+}
+function setupVersion(){
+ const open=$('version-open');if(!open)return;
+ for(const id of ['footer-version','settings-version','current-version'])$(id).textContent='v'+APP_VERSION;
+ open.addEventListener('click',()=>{$('settings-dialog').close();$('version-dialog').showModal();checkVersion()});
+ $('version-back').addEventListener('click',()=>{$('version-dialog').close();$('settings-dialog').showModal()});
+ $('check-update').addEventListener('click',checkVersion);
+ $('apply-update').addEventListener('click',applyVersion);
+}
+render();save();setupVersion();
+if(location.protocol!=='file:'&&typeof history!=='undefined'){const clean=new URL(location.href);if(clean.searchParams.has('_hana_upgrade')){clean.searchParams.delete('_hana_upgrade');history.replaceState(null,'',clean.href)}}
+if('serviceWorker' in navigator&&location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{}));
