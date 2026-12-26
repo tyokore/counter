@@ -1,7 +1,7 @@
 'use strict';
 const KEY='hana-counter-draft-v2';
 const LEGACY_KEY='hana-counter-draft-v1';
-const APP_VERSION='0.2.0';
+const APP_VERSION='0.2.1';
 const colors={
  Blue:{label:'青',color:'#7baaff'},Yellow:{label:'黄',color:'#f1d16d'},Green:{label:'緑',color:'#74dca0'},
  Red:{label:'赤',color:'#fa8392'},Purple:{label:'紫',color:'#c5a1f4'},Rainbow:{label:'虹',color:'#b6a1ee',rainbow:true}
@@ -23,7 +23,8 @@ const MACHINES={
   {title:'ボーナス中のスイカ',note:'BIG中 20G/回',single:true,items:[{key:'bigWatermelon',label:'BIG中スイカ',color:'#74dca0'}]},
   {title:'REG サイドランプ',note:'色別出現割合',lamps:true,items:lampItems('side',fiveColors)},
   {title:'BIG フェザーランプ',note:'BIG回数を分母',lamps:true,bonusDenom:'BIG',items:lampItems('big',fiveColors)},
-  {title:'REG フェザーランプ',note:'REG回数を分母',lamps:true,bonusDenom:'REG',items:lampItems('reg',fiveColors)}
+  {title:'REG フェザーランプ',note:'REG回数を分母',lamps:true,bonusDenom:'REG',items:lampItems('reg',fiveColors)},
+  {title:'レトロサウンド',note:'発生回数 / 条件回数',items:[{key:'retroTrials',label:'発生条件回数'},{key:'retroHits',label:'発生回数'}],retro:true}
  ]}
 };
 const gameKeys=['startG','startBig','startReg','nowG','nowBig','nowReg'];
