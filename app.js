@@ -1,12 +1,13 @@
 'use strict';
 const KEY='hana-counter-draft-v1';
-const APP_VERSION='0.1.4';
+const APP_VERSION='0.1.7';
+const MACHINE_CONFIG={bigFirstHalfGames:14};
 const groups=[
  {title:'通常時',note:'自分で回したゲーム数で計算',single:true,items:[{key:'bell',label:'ベル',color:'#f2cc6c'}]},
- {title:'ボーナス中のスイカ',note:'回数を記録',items:[{key:'bigWatermelon',label:'BIG前半スイカ',color:'#74dca0'},{key:'regWatermelon',label:'REGスイカ',color:'#74dca0'}]},
+ {title:'ボーナス中のスイカ',note:'BIG前半 '+MACHINE_CONFIG.bigFirstHalfGames+'G/回',items:[{key:'bigWatermelon',label:'BIG前半スイカ',color:'#74dca0'},{key:'regWatermelon',label:'REGスイカ',color:'#74dca0'}]},
  {title:'BIG後半 サイドランプ',note:'色別出現割合',lamps:true,items:[{key:'sideBlue',label:'青',color:'#7baaff'},{key:'sideYellow',label:'黄',color:'#f1d16d'},{key:'sideGreen',label:'緑',color:'#74dca0'},{key:'sideRed',label:'赤',color:'#fa8392'},{key:'sideRainbow',label:'虹',color:'#b6a1ee',rainbow:true}]},
- {title:'BIG ハイビスカスランプ',note:'色別出現割合',lamps:true,items:[{key:'bigBlue',label:'青',color:'#7baaff'},{key:'bigYellow',label:'黄',color:'#f1d16d'},{key:'bigGreen',label:'緑',color:'#74dca0'},{key:'bigPurple',label:'紫',color:'#c5a1f4'},{key:'bigRainbow',label:'虹',color:'#b6a1ee',rainbow:true}]},
- {title:'REG ハイビスカスランプ',note:'色別出現割合',lamps:true,items:[{key:'regBlue',label:'青',color:'#7baaff'},{key:'regYellow',label:'黄',color:'#f1d16d'},{key:'regGreen',label:'緑',color:'#74dca0'},{key:'regPurple',label:'紫',color:'#c5a1f4'}]},
+ {title:'BIG ハイビスカスランプ',note:'BIG回数を分母',lamps:true,bonusDenom:'BIG',items:[{key:'bigBlue',label:'青',color:'#7baaff'},{key:'bigYellow',label:'黄',color:'#f1d16d'},{key:'bigGreen',label:'緑',color:'#74dca0'},{key:'bigPurple',label:'紫',color:'#c5a1f4'},{key:'bigRainbow',label:'虹',color:'#b6a1ee',rainbow:true}]},
+ {title:'REG ハイビスカスランプ',note:'REG回数を分母',lamps:true,bonusDenom:'REG',items:[{key:'regBlue',label:'青',color:'#7baaff'},{key:'regYellow',label:'黄',color:'#f1d16d'},{key:'regGreen',label:'緑',color:'#74dca0'},{key:'regPurple',label:'紫',color:'#c5a1f4'}]},
  {title:'レトロサウンド',note:'発生回数 / 条件回数',items:[{key:'retroTrials',label:'発生条件回数'},{key:'retroHits',label:'発生回数'}],retro:true}
 ];
 const gameKeys=['startG','startBig','startReg','nowG','nowBig','nowReg'];
@@ -32,15 +33,15 @@ function renderGame(){
   out+='<div class="row-head">'+label+'</div>';
   for(let j=0;j<3;j++){
    const key=gameKeys[idx*3+j],name=label+' '+['ゲーム数','BIG','REG'][j];
-   out+='<div>'+(state.mode==='counter'?tapButton(key,name,'game-tap'):numInput(key,name))+'</div>'
+   out+='<div>'+(state.mode==='counter'&&j!==0?tapButton(key,name,'game-tap'):numInput(key,name))+'</div>'
   }
  }
  $('game-fields').innerHTML=out;
 }
-function tile(item,group){const {key,label,color,rainbow}=item;const style=rainbow?'#b6a1ee':color||'var(--accent)';let out='<div class="count-tile'+(state.mode==='number'?' number-view':'')+'" style="--lamp:'+style+'"><div class="tile-label">'+(group.lamps?'<i class="'+(rainbow?'rainbow':'')+'"></i>':'')+label+'</div>';out+=state.mode==='number'?numInput(key,group.title+' '+label):tapButton(key,group.title+' '+label);if(group.lamps||group.single)out+='<div class="stat" data-stat="'+key+'">—</div>';out+='</div>';return out}
+function tile(item,group){const {key,label,color,rainbow}=item;const style=rainbow?'#b6a1ee':color||'var(--accent)';let out='<div class="count-tile'+(state.mode==='number'?' number-view':'')+'" style="--lamp:'+style+'"><div class="tile-label">'+(group.lamps?'<i class="'+(rainbow?'rainbow':'')+'"></i>':'')+label+'</div>';out+=state.mode==='number'?numInput(key,group.title+' '+label):tapButton(key,group.title+' '+label);if(group.lamps||group.single||key==='bigWatermelon')out+='<div class="stat" data-stat="'+key+'">—</div>';out+='</div>';return out}
 function refreshDirection(){
  $('tap-actions').hidden=state.mode!=='counter';
- $('game-note').textContent=state.mode==='counter'?'数値をタップして±1':'台の表示数値を入力';
+ $('game-note').textContent=state.mode==='counter'?'G数は直接入力・BIG/REGはタップ':'台の表示数値を入力';
  document.querySelectorAll('[data-direction]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.direction)===direction)));
  document.querySelectorAll('[data-tap-key]').forEach(b=>{
   b.classList.toggle('subtracting',direction===-1);
@@ -48,15 +49,30 @@ function refreshDirection(){
   b.disabled=direction===-1?n(b.dataset.tapKey)<=0:n(b.dataset.tapKey)>=999999;
  });
 }
-function render(){document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));renderGame();$('count-section').innerHTML=groups.filter(g=>state.showBell||!g.items.some(i=>i.key==='bell')).map(g=>'<section class="panel '+(g.single?'single':'')+'"><div class="section-title"><h2>'+g.title+'</h2><span class="section-note">'+g.note+'</span></div><div class="tile-grid '+(g.lamps?'lamps':'')+'" style="--cols:'+g.items.length+'">'+g.items.map(i=>tile(i,g)).join('')+'</div>'+(g.retro?'<p class="subnote" id="retro-stat">発生割合 —</p>':'')+'</section>').join('');$('vibration').checked=state.vibration;$('show-bell').checked=state.showBell;refresh()}
+function render(){document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));renderGame();$('count-section').innerHTML=groups.filter(g=>state.showBell||!g.items.some(i=>i.key==='bell')).map(g=>'<section class="panel '+(g.single?'single':'')+'"><div class="section-title"><h2>'+g.title+'</h2><span class="section-note"'+(g.bonusDenom?' data-lamp-denom="'+g.bonusDenom+'"':'')+'>'+g.note+'</span></div><div class="tile-grid '+(g.lamps?'lamps':'')+'" style="--cols:'+g.items.length+'">'+g.items.map(i=>tile(i,g)).join('')+'</div>'+(g.bonusDenom?'<p class="warning" data-lamp-warning="'+g.bonusDenom+'" hidden></p>':'')+(g.retro?'<p class="subnote" id="retro-stat">発生割合 —</p>':'')+'</section>').join('');$('vibration').checked=state.vibration;$('show-bell').checked=state.showBell;refresh()}
 function refresh(){
  const g=n('nowG')-n('startG'),b=n('nowBig')-n('startBig'),r=n('nowReg')-n('startReg'),valid=g>=0&&b>=0&&r>=0;
  $('game-warning').hidden=valid;
  $('played').innerHTML=valid?g.toLocaleString('ja-JP')+' <small>G</small>':'—';
  $('bonus-total').textContent=valid?'BIG '+b+' / REG '+r:'BIG — / REG —';
  $('big-rate').textContent=valid?rate(g,b):'—';$('reg-rate').textContent=valid?rate(g,r):'—';$('combined-rate').textContent=valid?rate(g,b+r):'—';
+ const bigWatermelonTrials=b*MACHINE_CONFIG.bigFirstHalfGames;
+ const bigWatermelonStat=document.querySelector('[data-stat="bigWatermelon"]');
+ bigWatermelonStat.textContent='確率 '+(n('bigWatermelon')>bigWatermelonTrials||bigWatermelonTrials<=0?'—':rate(bigWatermelonTrials,n('bigWatermelon')));
  const bellStat=document.querySelector('[data-stat="bell"]');if(bellStat)bellStat.textContent='ベル確率 '+(g>=0?rate(g,n('bell'),2):'—');
- for(const group of groups.filter(g=>g.lamps)){const total=group.items.reduce((s,i)=>s+n(i.key),0);for(const i of group.items)document.querySelector('[data-stat="'+i.key+'"]').textContent=percent(n(i.key),total)}
+ for(const group of groups.filter(g=>g.lamps)){
+  const total=group.items.reduce((s,i)=>s+n(i.key),0);
+  // Post-bonus hibiscus rates are conditional on the corresponding bonus count during the session.
+  const denom=group.bonusDenom==='BIG'?b:group.bonusDenom==='REG'?r:total;
+  for(const i of group.items)document.querySelector('[data-stat="'+i.key+'"]').textContent=percent(n(i.key),denom);
+  if(group.bonusDenom){
+   const note=document.querySelector('[data-lamp-denom="'+group.bonusDenom+'"]');
+   note.textContent=group.bonusDenom+' '+(denom>=0?denom:'—')+'回を分母';
+   const warning=document.querySelector('[data-lamp-warning="'+group.bonusDenom+'"]');
+   warning.hidden=denom>=0&&total<=denom;
+   warning.textContent=denom<0?'現在のボーナス回数を確認してください。':'ランプ回数の合計が'+group.bonusDenom+'回数を超えています。';
+  }
+ }
  const trials=n('retroTrials'),hits=n('retroHits'),retro=$('retro-stat');retro.textContent=hits>trials?'発生回数が条件回数を超えています。':'発生割合 '+percent(hits,trials);retro.classList.toggle('invalid',hits>trials);
  refreshDirection();
 }
