@@ -1,7 +1,7 @@
 'use strict';
 const KEY='hana-counter-draft-v2';
 const LEGACY_KEY='hana-counter-draft-v1';
-const APP_VERSION='0.2.2';
+const APP_VERSION='0.2.3';
 const colors={
  Blue:{label:'青',color:'#7baaff'},Yellow:{label:'黄',color:'#f1d16d'},Green:{label:'緑',color:'#74dca0'},
  Red:{label:'赤',color:'#fa8392'},Purple:{label:'紫',color:'#c5a1f4'},Rainbow:{label:'虹',color:'#b6a1ee',rainbow:true}
@@ -27,6 +27,8 @@ const MACHINES={
   {title:'レトロサウンド',note:'発生回数 / 条件回数',items:[{key:'retroTrials',label:'発生条件回数'},{key:'retroHits',label:'発生回数'}],retro:true}
  ]}
 };
+// Dragon uses the same counter definitions as King, with its own stored draft.
+MACHINES.dragon={name:'ドラゴンハナハナ～閃光～',bigWatermelonGames:20,groups:MACHINES.king.groups};
 const gameKeys=['startG','startBig','startReg','nowG','nowBig','nowReg'];
 const machineKeys=id=>[...gameKeys,...MACHINES[id].groups.flatMap(g=>g.items.map(i=>i.key))];
 const sanitize=v=>Math.min(999999,Math.max(0,Math.floor(Number(v)||0)));
