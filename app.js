@@ -1,7 +1,7 @@
 'use strict';
 const KEY='hana-counter-draft-v2';
 const LEGACY_KEY='hana-counter-draft-v1';
-const APP_VERSION='0.2.3';
+const APP_VERSION='0.3.0';
 const colors={
  Blue:{label:'青',color:'#7baaff'},Yellow:{label:'黄',color:'#f1d16d'},Green:{label:'緑',color:'#74dca0'},
  Red:{label:'赤',color:'#fa8392'},Purple:{label:'紫',color:'#c5a1f4'},Rainbow:{label:'虹',color:'#b6a1ee',rainbow:true}
@@ -173,6 +173,204 @@ function setupVersion(){
  $('check-update').addEventListener('click',checkVersion);
  $('apply-update').addEventListener('click',applyVersion);
 }
-render();save();setupVersion();
+// History and backup use a separate storage key, so updating old versions
+// or resetting a draft cannot remove saved records.
+const ARCHIVE_KEY='hana-counter-archive-v1';
+const DAY=86400000, INTERVAL=14*DAY, MAX_RECORDS=10000;
+const emptyArchive=()=>({schema:1,records:[],firstUse:Date.now(),lastBackup:0,snoozeUntil:0});
+const settingsValues=['','1','2','3','4','5','6','V'];
+const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const validNumber=x=>Number.isInteger(x)&&x>=0&&x<=999999;
+const validTime=x=>Number.isSafeInteger(x)&&x>=0&&x<=Date.now()+DAY;
+const validCounts=(id,c)=>isObject(c)&&machineKeys(id).every(k=>validNumber(c[k]));
+const validGame=c=>c.nowG>=c.startG&&c.nowBig>=c.startBig&&c.nowReg>=c.startReg;
+const cleanText=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
+const validRecord=r=>isObject(r)&&typeof r.id==='string'&&r.id.length>0&&r.id.length<=100&&knownMachine(r.machine)&&validCounts(r.machine,r.counts)&&validGame(r.counts)&&typeof r.showBell==='boolean'&&['store','seat','note'].every(k=>typeof r[k]==='string'&&r[k].length<=(k==='note'?2000:k==='seat'?30:100))&&settingsValues.includes(r.estimated)&&settingsValues.includes(r.confirmed);
+const cleanRecord=r=>({id:r.id,machine:r.machine,counts:defaults(r.machine,r.counts),showBell:r.showBell,store:r.store,seat:r.seat,note:r.note,estimated:r.estimated,confirmed:r.confirmed});
+function normalizeArchive(a){
+ if(!isObject(a)||a.schema!==1||!Array.isArray(a.records)||a.records.length>MAX_RECORDS||!a.records.every(validRecord)||new Set(a.records.map(r=>r.id)).size!==a.records.length||!validTime(a.firstUse)||!validTime(a.lastBackup)||!validTime(a.snoozeUntil))throw Error('invalid archive');
+ return {schema:1,records:a.records.map(cleanRecord),firstUse:a.firstUse,lastBackup:a.lastBackup,snoozeUntil:a.snoozeUntil};
+}
+let archive=emptyArchive(),archiveBlocked=false,recordEditing=null,detailId=null,recordFromHistory=false,pendingDownload=false;
+try{const s=localStorage.getItem(ARCHIVE_KEY);if(s!==null)archive=normalizeArchive(JSON.parse(s));else localStorage.setItem(ARCHIVE_KEY,JSON.stringify(archive))}catch(e){archiveBlocked=true}
+function writeArchive(next){
+ if(archiveBlocked)return false;
+ try{localStorage.setItem(ARCHIVE_KEY,JSON.stringify(next));archive=next;updateArchiveUI();return true}catch(e){return false}
+}
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const totals=c=>({g:c.nowG-c.startG,b:c.nowBig-c.startBig,r:c.nowReg-c.startReg});
+const numLocale=v=>v.toLocaleString('ja-JP');
+const settingOptions=()=>settingsValues.map(v=>'<option value="'+v+'">'+(v||'未入力')+'</option>').join('');
+function statsMarkup(c){
+ const {g,b,r}=totals(c);
+ return '<div class="record-stats">'+[['遊技G',numLocale(g)],['BIG',b],['REG',r],['合成',rate(g,b+r)]].map(([label,value],i)=>'<div><span>'+label+'</span><strong'+(i===3?' class="accent"':'')+'>'+esc(value)+'</strong></div>').join('')+'</div>';
+}
+function backupLabel(){return archive.lastBackup?'前回：'+new Date(archive.lastBackup).toLocaleDateString('ja-JP'):'未実施'}
+function updateArchiveUI(){
+ $('history-count').textContent=archiveBlocked?'!':archive.records.length;
+ $('backup-status').textContent=archiveBlocked?'保存データの読み込みエラー':backupLabel();
+ $('backup-info').textContent=archiveBlocked?'保存データを読み込めません。正常なバックアップファイルから復元してください。':backupLabel()+' ／ 保存履歴 '+archive.records.length+'件';
+ $('download-backup').disabled=archiveBlocked;
+ $('history-open').disabled=archiveBlocked;$('record-open').disabled=archiveBlocked;$('record-open-bottom').disabled=archiveBlocked;
+ if(archiveBlocked)$('record-feedback').textContent='保存履歴を読み込めません。設定からバックアップを復元してください。';
+}
+function editCountMarkup(id,c){
+ const groups=[{title:'遊技データ',items:gameKeys.map((key,i)=>({key,label:['打ち始めG','打ち始めBIG','打ち始めREG','現在G','現在BIG','現在REG'][i]}))},...MACHINES[id].groups];
+ return groups.map(g=>'<div class="edit-group"><h3>'+g.title+'</h3><div class="edit-count-grid">'+g.items.map(i=>'<label>'+i.label+'<input type="number" inputmode="numeric" min="0" max="999999" step="1" required data-edit-key="'+i.key+'" value="'+c[i.key]+'"></label>').join('')+'</div></div>').join('');
+}
+function openRecord(record=null){
+ recordEditing=record?cleanRecord(record):null;recordFromHistory=!!record;
+ const draft=recordEditing||{machine:state.machine,counts:defaults(state.machine,state.counts),showBell:state.showBell,store:'',seat:'',estimated:'',confirmed:'',note:''};
+ $('record-title').textContent=record?'実戦データを編集':'実戦データを保存';
+ $('record-machine').textContent=MACHINES[draft.machine].name;
+ $('record-preview').innerHTML=statsMarkup(draft.counts);
+ for(const k of ['store','seat','estimated','confirmed','note'])$('record-'+k).value=draft[k];
+ $('record-count-edit').hidden=!record;
+ $('record-count-edit').innerHTML=record?editCountMarkup(record.machine,record.counts):'';
+ $('record-save-hint').hidden=!!record;$('record-error').textContent='';
+ $('record-dialog').showModal();
+}
+function saveRecord(e){
+ e.preventDefault();
+ const record=recordEditing?cleanRecord(recordEditing):{id:globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),machine:state.machine,counts:defaults(state.machine,state.counts),showBell:state.showBell};
+ if(recordEditing)for(const input of $('record-count-edit').querySelectorAll('[data-edit-key]'))record.counts[input.dataset.editKey]=sanitize(input.value);
+ for(const [key,max] of [['store',100],['seat',30],['note',2000]])record[key]=cleanText($('record-'+key).value,max);
+ for(const key of ['estimated','confirmed'])record[key]=$('record-'+key).value;
+ if(!validRecord(record)){$('record-error').textContent='現在のG数・BIG・REGは打ち始め以上にしてください。';return}
+ if(!recordEditing&&archive.records.length>=MAX_RECORDS){$('record-error').textContent='保存件数の上限に達しました。バックアップを取ってから不要な履歴を整理してください。';return}
+ const records=recordEditing?archive.records.map(r=>r.id===record.id?record:r):[record,...archive.records];
+ if(!writeArchive({...archive,records})){$('record-error').textContent='保存できませんでした。端末の空き容量をご確認ください。';return}
+ $('record-dialog').close();
+ if(recordEditing){detailId=record.id;showDetail(record.id)}else{
+  $('record-feedback').textContent='実戦データを保存しました（'+records.length+'件）。カウントは保持されています。';
+  $('announcement').textContent='実戦データを保存しました';
+ }
+}
+function filteredRecords(){
+ const machine=$('history-machine').value,store=$('history-store').value.trim().toLocaleLowerCase('ja-JP');
+ return archive.records.filter(r=>(!machine||r.machine===machine)&&r.store.toLocaleLowerCase('ja-JP').includes(store));
+}
+function renderHistory(){
+ const records=filteredRecords();
+ $('history-summary').textContent=records.length+'件 / 全'+archive.records.length+'件';
+ $('history-list').innerHTML=records.length?records.map(r=>'<button class="history-card" type="button" data-record-id="'+esc(r.id)+'"><div class="history-head"><strong>'+esc(r.store||'店舗名未入力')+'</strong><span>'+esc(r.confirmed?'確定 '+r.confirmed:r.estimated?'推定 '+r.estimated:'')+'</span></div><div class="history-machine">'+MACHINES[r.machine].name+(r.seat?'　'+esc(r.seat)+'番台':'')+'</div>'+statsMarkup(r.counts)+'</button>').join(''):'<p class="fine-print">該当する保存データはありません。</p>';
+ $('export-csv').disabled=!records.length;
+}
+function openHistory(){renderHistory();$('history-dialog').showModal()}
+function detailGroups(r){
+ const {g,b,r:reg}=totals(r.counts),c=r.counts,m=MACHINES[r.machine];
+ const rows=(label,amount,stat='')=>'<div class="detail-row"><span>'+esc(label)+'</span><strong>'+esc(amount)+'</strong><span>'+esc(stat)+'</span></div>';
+ let html='<div class="detail-group"><h3>遊技データ</h3>'+rows('BIG確率',b+'回',rate(g,b))+rows('REG確率',reg+'回',rate(g,reg))+rows('打ち始めG',numLocale(c.startG))+rows('現在G',numLocale(c.nowG))+rows('打ち始めBIG / REG',c.startBig+' / '+c.startReg)+rows('現在BIG / REG',c.nowBig+' / '+c.nowReg)+'</div>';
+ for(const group of m.groups){
+  const denom=group.bonusDenom==='BIG'?b:group.bonusDenom==='REG'?reg:group.items.reduce((sum,i)=>sum+c[i.key],0);
+  html+='<div class="detail-group"><h3>'+group.title+(group===bellGroup&&!r.showBell?'（保存時非表示）':'')+'</h3>';
+  for(const i of group.items){
+   const amount=c[i.key];let stat='';
+   if(i.key==='bell')stat=r.showBell?rate(g,amount,2):'—';
+   else if(i.key==='bigWatermelon')stat=amount>b*m.bigWatermelonGames?'—':rate(b*m.bigWatermelonGames,amount);
+   else if(group.lamps)stat=percent(amount,denom);
+   else if(i.key==='retroHits')stat=amount>c.retroTrials?'—':percent(amount,c.retroTrials);
+   html+=rows(i.label,amount+'回',stat);
+  }
+  html+='</div>';
+ }
+ return html;
+}
+function showDetail(id){
+ const r=archive.records.find(x=>x.id===id);if(!r){openHistory();return}
+ detailId=id;
+ $('detail-content').innerHTML='<p class="record-machine">'+MACHINES[r.machine].name+'</p><div class="record-detail-meta">'+esc(r.store||'店舗名未入力')+(r.seat?'　'+esc(r.seat)+'番台':'')+'\n推定設定：'+esc(r.estimated||'—')+'　確定設定：'+esc(r.confirmed||'—')+(r.note?'\n備考：'+esc(r.note):'')+'</div>'+statsMarkup(r.counts)+detailGroups(r);
+ $('detail-dialog').showModal();
+}
+function closeDetail(){ $('detail-dialog').close();openHistory() }
+function deleteDetail(){
+ if(!confirm('この実戦データを削除しますか？'))return;
+ if(!writeArchive({...archive,records:archive.records.filter(r=>r.id!==detailId)})){alert('削除できませんでした。');return}
+ closeDetail();
+}
+function downloadFile(name,text,type){
+ const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');
+ a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function exportCSV(){
+ const keys=[...new Set(Object.keys(MACHINES).flatMap(machineKeys))];
+ const labels={startG:'打ち始めG',startBig:'打ち始めBIG',startReg:'打ち始めREG',nowG:'現在G',nowBig:'現在BIG',nowReg:'現在REG',bell:'ベル',bigWatermelon:'BIGスイカ',regWatermelon:'REGスイカ',retroTrials:'レトロ条件回数',retroHits:'レトロ発生回数'};
+ for(const p of ['side','big','reg'])for(const [color,v] of Object.entries(colors))labels[p+color]=({side:'サイドランプ',big:'BIGランプ',reg:'REGランプ'}[p])+v.label;
+ const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const header=['店舗名','機種','台番号','推定設定','確定設定','備考','遊技G','自分のBIG','自分のREG','BIG確率','REG確率','合成確率','ベル表示','ベル確率','BIGスイカ確率',...keys.map(k=>labels[k]||k)];
+ const lines=filteredRecords().map(r=>{const {g,b,r:reg}=totals(r.counts),c=r.counts;return [r.store,MACHINES[r.machine].name,r.seat,r.estimated,r.confirmed,r.note,g,b,reg,rate(g,b),rate(g,reg),r.showBell?'ON':'OFF',r.showBell?rate(g,c.bell,2):'—',c.bigWatermelon>b*MACHINES[r.machine].bigWatermelonGames?'—':rate(b*MACHINES[r.machine].bigWatermelonGames,c.bigWatermelon),...keys.map(k=>c[k]??'')]});
+ downloadFile('HANA_COUNTER_history.csv','\uFEFF'+[header,...lines].map(row=>row.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+}
+function normalizeDraft(d){
+ if(!isObject(d)||!knownMachine(d.machine)||!isObject(d.drafts)||!['counter','number'].includes(d.mode)||typeof d.vibration!=='boolean'||typeof d.showBell!=='boolean'||!Object.keys(MACHINES).every(id=>validCounts(id,d.drafts[id])))throw Error('invalid draft');
+ return {machine:d.machine,drafts:Object.fromEntries(Object.keys(MACHINES).map(id=>[id,defaults(id,d.drafts[id])])),mode:d.mode,vibration:d.vibration,showBell:d.showBell};
+}
+function openBackup(){
+ pendingDownload=false;$('backup-confirm-box').hidden=true;$('backup-message').textContent='';updateArchiveUI();$('backup-dialog').showModal();
+}
+function downloadBackup(){
+ if(archiveBlocked)return;
+ try{
+  const payload={format:'HANA_COUNTER_BACKUP',schema:1,appVersion:APP_VERSION,archive:{...archive,lastBackup:Date.now(),snoozeUntil:0},draft:normalizeDraft(state)};
+  downloadFile('HANA_COUNTER_backup_'+new Date().toLocaleDateString('sv-SE')+'.json',JSON.stringify(payload,null,2),'application/json');
+  pendingDownload=true;$('backup-confirm-box').hidden=false;$('backup-message').textContent='ファイルの保存操作を開始しました。';
+ }catch(e){$('backup-message').textContent='バックアップファイルを作成できませんでした。'}
+}
+function confirmBackup(){
+ if(!pendingDownload)return;
+ if(writeArchive({...archive,lastBackup:Date.now(),snoozeUntil:0})){
+  pendingDownload=false;$('backup-confirm-box').hidden=true;$('backup-message').textContent='バックアップ確認完了。次回は14日後です。';
+ }else $('backup-message').textContent='バックアップ日時を保存できませんでした。';
+}
+async function restoreBackup(file){
+ if(!file)return;
+ try{
+  if(file.size>20*1024*1024)throw Error('file size');
+  const p=JSON.parse(await file.text());
+  if(!isObject(p)||p.format!=='HANA_COUNTER_BACKUP'||p.schema!==1)throw Error('invalid format');
+  const next=normalizeArchive(p.archive),draft=normalizeDraft(p.draft);
+  if(!confirm('現在の履歴・カウント・設定を、ファイル内の履歴 '+next.records.length+'件と入力データに置き換えます。復元しますか？'))return;
+  const oldDraft=localStorage.getItem(KEY),oldArchive=localStorage.getItem(ARCHIVE_KEY);
+  try{
+   localStorage.setItem(KEY,JSON.stringify(draft));
+   localStorage.setItem(ARCHIVE_KEY,JSON.stringify(next));
+  }catch(e){
+   try{if(oldDraft===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,oldDraft);if(oldArchive===null)localStorage.removeItem(ARCHIVE_KEY);else localStorage.setItem(ARCHIVE_KEY,oldArchive)}catch(rollback){$('backup-message').textContent='復元を中止しましたが、元の状態への復帰に失敗しました。バックアップファイルを保管してください。';return}
+   throw Error('storage');
+  }
+  Object.assign(state,draft);archive=next;archiveBlocked=false;pendingDownload=false;$('backup-confirm-box').hidden=true;direction=1;render();updateArchiveUI();
+  $('backup-message').textContent='復元しました（履歴 '+archive.records.length+'件）。';
+  $('record-feedback').textContent='バックアップから復元しました。';
+ }catch(e){$('backup-message').textContent='復元できませんでした。HANA COUNTERの正常なバックアップファイルと空き容量を確認してください。'}
+}
+function backupDue(now=Date.now()){return !archiveBlocked&&now-(archive.lastBackup||archive.firstUse)>=INTERVAL&&now>=archive.snoozeUntil}
+function snoozeBackup(){const tomorrow=new Date();tomorrow.setHours(24,0,0,0);writeArchive({...archive,snoozeUntil:tomorrow.getTime()})}
+function checkReminder(){
+ if(backupDue()&&!document.hidden&&!document.querySelector('dialog[open]'))$('backup-reminder').showModal();
+}
+function setupHistory(){
+ for(const id of ['record-estimated','record-confirmed'])$(id).innerHTML=settingOptions();
+ $('history-machine').innerHTML='<option value="">全機種</option>'+Object.entries(MACHINES).map(([k,v])=>'<option value="'+k+'">'+v.name+'</option>').join('');
+ for(const id of ['record-open','record-open-bottom'])$(id).addEventListener('click',()=>openRecord());
+ $('record-form').addEventListener('submit',saveRecord);
+ $('record-dialog').addEventListener('close',()=>{if(recordFromHistory&&!$('detail-dialog').open&&!$('history-dialog').open&&detailId)showDetail(detailId);recordFromHistory=false});
+ $('history-open').addEventListener('click',openHistory);$('history-machine').addEventListener('change',renderHistory);$('history-store').addEventListener('input',renderHistory);
+ $('history-list').addEventListener('click',e=>{const id=e.target.closest('[data-record-id]')?.dataset.recordId;if(id){$('history-dialog').close();showDetail(id)}});
+ $('detail-back').addEventListener('click',closeDetail);$('edit-record').addEventListener('click',()=>{const r=archive.records.find(x=>x.id===detailId);if(r){$('detail-dialog').close();openRecord(r)}});
+ $('delete-record').addEventListener('click',deleteDetail);$('export-csv').addEventListener('click',exportCSV);
+ $('backup-open').addEventListener('click',()=>{$('settings-dialog').close();openBackup()});
+ $('download-backup').addEventListener('click',downloadBackup);$('confirm-backup').addEventListener('click',confirmBackup);
+ $('restore-pick').addEventListener('click',()=>$('restore-file').click());$('restore-file').addEventListener('change',e=>{const f=e.target.files?.[0];e.target.value='';restoreBackup(f)});
+ $('reminder-later').addEventListener('click',()=>{snoozeBackup();$('backup-reminder').close()});
+ $('reminder-now').addEventListener('click',()=>{$('backup-reminder').close();openBackup()});
+ $('backup-reminder').addEventListener('cancel',()=>snoozeBackup());
+ $('backup-dialog').addEventListener('close',()=>{if(backupDue())snoozeBackup()});
+ document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).close()));
+ // On reopen/return to foreground, including installed PWA.
+ document.addEventListener('visibilitychange',checkReminder);window.addEventListener('focus',checkReminder);
+ setInterval(checkReminder,60000);updateArchiveUI();checkReminder();
+}
+
+render();save();setupVersion();setupHistory();
 if(location.protocol!=='file:'&&typeof history!=='undefined'){const clean=new URL(location.href);if(clean.searchParams.has('_hana_upgrade')){clean.searchParams.delete('_hana_upgrade');history.replaceState(null,'',clean.href)}}
 if('serviceWorker' in navigator&&location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{}));
