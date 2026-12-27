@@ -1,7 +1,7 @@
 'use strict';
 const KEY='hana-counter-draft-v2';
 const LEGACY_KEY='hana-counter-draft-v1';
-const APP_VERSION='0.3.0';
+const APP_VERSION='0.3.1';
 const colors={
  Blue:{label:'青',color:'#7baaff'},Yellow:{label:'黄',color:'#f1d16d'},Green:{label:'緑',color:'#74dca0'},
  Red:{label:'赤',color:'#fa8392'},Purple:{label:'紫',color:'#c5a1f4'},Rainbow:{label:'虹',color:'#b6a1ee',rainbow:true}
@@ -207,11 +207,11 @@ function statsMarkup(c){
 }
 function backupLabel(){return archive.lastBackup?'前回：'+new Date(archive.lastBackup).toLocaleDateString('ja-JP'):'未実施'}
 function updateArchiveUI(){
- $('history-count').textContent=archiveBlocked?'!':archive.records.length;
+ $('history-count').textContent=archiveBlocked?'読み込みエラー':archive.records.length+'件';
  $('backup-status').textContent=archiveBlocked?'保存データの読み込みエラー':backupLabel();
  $('backup-info').textContent=archiveBlocked?'保存データを読み込めません。正常なバックアップファイルから復元してください。':backupLabel()+' ／ 保存履歴 '+archive.records.length+'件';
  $('download-backup').disabled=archiveBlocked;
- $('history-open').disabled=archiveBlocked;$('record-open').disabled=archiveBlocked;$('record-open-bottom').disabled=archiveBlocked;
+ $('history-open').disabled=archiveBlocked;$('record-open-bottom').disabled=archiveBlocked;
  if(archiveBlocked)$('record-feedback').textContent='保存履歴を読み込めません。設定からバックアップを復元してください。';
 }
 function editCountMarkup(id,c){
@@ -224,7 +224,7 @@ function openRecord(record=null){
  $('record-title').textContent=record?'実戦データを編集':'実戦データを保存';
  $('record-machine').textContent=MACHINES[draft.machine].name;
  $('record-preview').innerHTML=statsMarkup(draft.counts);
- for(const k of ['store','seat','estimated','confirmed','note'])$('record-'+k).value=draft[k];
+ for(const k of ['estimated','confirmed','note'])$('record-'+k).value=draft[k];
  $('record-count-edit').hidden=!record;
  $('record-count-edit').innerHTML=record?editCountMarkup(record.machine,record.counts):'';
  $('record-save-hint').hidden=!!record;$('record-error').textContent='';
@@ -232,9 +232,9 @@ function openRecord(record=null){
 }
 function saveRecord(e){
  e.preventDefault();
- const record=recordEditing?cleanRecord(recordEditing):{id:globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),machine:state.machine,counts:defaults(state.machine,state.counts),showBell:state.showBell};
+ const record=recordEditing?cleanRecord(recordEditing):{id:globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),machine:state.machine,counts:defaults(state.machine,state.counts),showBell:state.showBell,store:'',seat:''};
  if(recordEditing)for(const input of $('record-count-edit').querySelectorAll('[data-edit-key]'))record.counts[input.dataset.editKey]=sanitize(input.value);
- for(const [key,max] of [['store',100],['seat',30],['note',2000]])record[key]=cleanText($('record-'+key).value,max);
+ record.note=cleanText($('record-note').value,2000);
  for(const key of ['estimated','confirmed'])record[key]=$('record-'+key).value;
  if(!validRecord(record)){$('record-error').textContent='現在のG数・BIG・REGは打ち始め以上にしてください。';return}
  if(!recordEditing&&archive.records.length>=MAX_RECORDS){$('record-error').textContent='保存件数の上限に達しました。バックアップを取ってから不要な履歴を整理してください。';return}
@@ -247,13 +247,13 @@ function saveRecord(e){
  }
 }
 function filteredRecords(){
- const machine=$('history-machine').value,store=$('history-store').value.trim().toLocaleLowerCase('ja-JP');
- return archive.records.filter(r=>(!machine||r.machine===machine)&&r.store.toLocaleLowerCase('ja-JP').includes(store));
+ const machine=$('history-machine').value;
+ return archive.records.filter(r=>!machine||r.machine===machine);
 }
 function renderHistory(){
  const records=filteredRecords();
  $('history-summary').textContent=records.length+'件 / 全'+archive.records.length+'件';
- $('history-list').innerHTML=records.length?records.map(r=>'<button class="history-card" type="button" data-record-id="'+esc(r.id)+'"><div class="history-head"><strong>'+esc(r.store||'店舗名未入力')+'</strong><span>'+esc(r.confirmed?'確定 '+r.confirmed:r.estimated?'推定 '+r.estimated:'')+'</span></div><div class="history-machine">'+MACHINES[r.machine].name+(r.seat?'　'+esc(r.seat)+'番台':'')+'</div>'+statsMarkup(r.counts)+'</button>').join(''):'<p class="fine-print">該当する保存データはありません。</p>';
+ $('history-list').innerHTML=records.length?records.map(r=>'<button class="history-card" type="button" data-record-id="'+esc(r.id)+'"><div class="history-head"><strong>'+MACHINES[r.machine].name+'</strong><span>'+esc(r.confirmed?'確定 '+r.confirmed:r.estimated?'推定 '+r.estimated:'')+'</span></div>'+statsMarkup(r.counts)+'</button>').join(''):'<p class="fine-print">該当する保存データはありません。</p>';
  $('export-csv').disabled=!records.length;
 }
 function openHistory(){renderHistory();$('history-dialog').showModal()}
@@ -279,7 +279,7 @@ function detailGroups(r){
 function showDetail(id){
  const r=archive.records.find(x=>x.id===id);if(!r){openHistory();return}
  detailId=id;
- $('detail-content').innerHTML='<p class="record-machine">'+MACHINES[r.machine].name+'</p><div class="record-detail-meta">'+esc(r.store||'店舗名未入力')+(r.seat?'　'+esc(r.seat)+'番台':'')+'\n推定設定：'+esc(r.estimated||'—')+'　確定設定：'+esc(r.confirmed||'—')+(r.note?'\n備考：'+esc(r.note):'')+'</div>'+statsMarkup(r.counts)+detailGroups(r);
+ $('detail-content').innerHTML='<p class="record-machine">'+MACHINES[r.machine].name+'</p><div class="record-detail-meta">'+'推定設定：'+esc(r.estimated||'—')+'　確定設定：'+esc(r.confirmed||'—')+(r.note?'\n備考：'+esc(r.note):'')+'</div>'+statsMarkup(r.counts)+detailGroups(r);
  $('detail-dialog').showModal();
 }
 function closeDetail(){ $('detail-dialog').close();openHistory() }
@@ -297,8 +297,8 @@ function exportCSV(){
  const labels={startG:'打ち始めG',startBig:'打ち始めBIG',startReg:'打ち始めREG',nowG:'現在G',nowBig:'現在BIG',nowReg:'現在REG',bell:'ベル',bigWatermelon:'BIGスイカ',regWatermelon:'REGスイカ',retroTrials:'レトロ条件回数',retroHits:'レトロ発生回数'};
  for(const p of ['side','big','reg'])for(const [color,v] of Object.entries(colors))labels[p+color]=({side:'サイドランプ',big:'BIGランプ',reg:'REGランプ'}[p])+v.label;
  const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
- const header=['店舗名','機種','台番号','推定設定','確定設定','備考','遊技G','自分のBIG','自分のREG','BIG確率','REG確率','合成確率','ベル表示','ベル確率','BIGスイカ確率',...keys.map(k=>labels[k]||k)];
- const lines=filteredRecords().map(r=>{const {g,b,r:reg}=totals(r.counts),c=r.counts;return [r.store,MACHINES[r.machine].name,r.seat,r.estimated,r.confirmed,r.note,g,b,reg,rate(g,b),rate(g,reg),r.showBell?'ON':'OFF',r.showBell?rate(g,c.bell,2):'—',c.bigWatermelon>b*MACHINES[r.machine].bigWatermelonGames?'—':rate(b*MACHINES[r.machine].bigWatermelonGames,c.bigWatermelon),...keys.map(k=>c[k]??'')]});
+ const header=['機種','推定設定','確定設定','備考','遊技G','自分のBIG','自分のREG','BIG確率','REG確率','合成確率','ベル表示','ベル確率','BIGスイカ確率',...keys.map(k=>labels[k]||k)];
+ const lines=filteredRecords().map(r=>{const {g,b,r:reg}=totals(r.counts),c=r.counts;return [MACHINES[r.machine].name,r.estimated,r.confirmed,r.note,g,b,reg,rate(g,b),rate(g,reg),r.showBell?'ON':'OFF',r.showBell?rate(g,c.bell,2):'—',c.bigWatermelon>b*MACHINES[r.machine].bigWatermelonGames?'—':rate(b*MACHINES[r.machine].bigWatermelonGames,c.bigWatermelon),...keys.map(k=>c[k]??'')]});
  downloadFile('HANA_COUNTER_history.csv','\uFEFF'+[header,...lines].map(row=>row.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
 function normalizeDraft(d){
@@ -351,10 +351,11 @@ function checkReminder(){
 function setupHistory(){
  for(const id of ['record-estimated','record-confirmed'])$(id).innerHTML=settingOptions();
  $('history-machine').innerHTML='<option value="">全機種</option>'+Object.entries(MACHINES).map(([k,v])=>'<option value="'+k+'">'+v.name+'</option>').join('');
- for(const id of ['record-open','record-open-bottom'])$(id).addEventListener('click',()=>openRecord());
+ $('record-open-bottom').addEventListener('click',()=>openRecord());
  $('record-form').addEventListener('submit',saveRecord);
  $('record-dialog').addEventListener('close',()=>{if(recordFromHistory&&!$('detail-dialog').open&&!$('history-dialog').open&&detailId)showDetail(detailId);recordFromHistory=false});
- $('history-open').addEventListener('click',openHistory);$('history-machine').addEventListener('change',renderHistory);$('history-store').addEventListener('input',renderHistory);
+ $('history-open').addEventListener('click',()=>{$('settings-dialog').close();openHistory()});$('history-machine').addEventListener('change',renderHistory);
+ $('history-settings-back').addEventListener('click',()=>{$('history-dialog').close();$('settings-dialog').showModal()});
  $('history-list').addEventListener('click',e=>{const id=e.target.closest('[data-record-id]')?.dataset.recordId;if(id){$('history-dialog').close();showDetail(id)}});
  $('detail-back').addEventListener('click',closeDetail);$('edit-record').addEventListener('click',()=>{const r=archive.records.find(x=>x.id===detailId);if(r){$('detail-dialog').close();openRecord(r)}});
  $('delete-record').addEventListener('click',deleteDetail);$('export-csv').addEventListener('click',exportCSV);
