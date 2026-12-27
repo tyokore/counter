@@ -1,21 +1,21 @@
 <!doctype html>
-<html lang="ja" data-app-version="0.3.1">
+<html lang="ja" data-app-version="0.4.0">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#131a20">
-<meta name="description" content="ハナハナ専用の小役・ランプカウンター">
+<meta name="description" content="ハナハナ・ジャグラーの小役・ボーナスカウンター">
 <title>HANA COUNTER</title>
-<link rel="manifest" href="./manifest.webmanifest?v=0.3.1">
+<link rel="manifest" href="./manifest.webmanifest?v=0.4.0">
 <link rel="icon" href="./icon-192-v2.png">
 <link rel="apple-touch-icon" href="./icon-192-v2.png">
-<link rel="stylesheet" href="./style.css?v=0.3.1">
-<script src="./app.js?v=0.3.1" defer></script>
+<link rel="stylesheet" href="./style.css?v=0.4.0">
+<script src="./app.js?v=0.4.0" defer></script>
 </head>
 <body>
-<header class="top"><div class="top-inner"><div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><div><h1>HANA <span>COUNTER</span></h1><p>ハナハナ専用カウンター</p></div></div><button id="settings-open" class="icon-button" aria-label="設定を開く" title="設定">⚙</button></div></header>
+<header class="top"><div class="top-inner"><div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><div><h1>HANA <span>COUNTER</span></h1><p>ハナハナ・ジャグラーカウンター</p></div></div><button id="settings-open" class="icon-button" aria-label="設定を開く" title="設定">⚙</button></div></header>
 <main>
-<section class="session-header"><div class="machine-picker"><label for="machine-select" class="eyebrow">機種</label><select id="machine-select" aria-label="遊技機種"><option value="newKing">ニューキングハナハナV</option><option value="king">キングハナハナ</option><option value="dragon">ドラゴンハナハナ～閃光～</option></select></div><button class="reset-link" id="reset-open">リセット</button></section>
+<section class="session-header"><div class="machine-picker"><label for="machine-select" class="eyebrow">機種</label><select id="machine-select" aria-label="遊技機種"><option value="newKing">ニューキングハナハナV</option><option value="king">キングハナハナ</option><option value="dragon">ドラゴンハナハナ～閃光～</option><option value="myJuggler">マイジャグラー</option></select></div><button class="reset-link" id="reset-open">リセット</button></section>
 
 <div class="mode-bar"><div class="tabs" role="group" aria-label="入力モード"><button id="mode-counter" aria-pressed="true" data-mode="counter">カウンター入力</button><button id="mode-number" aria-pressed="false" data-mode="number">数値入力</button></div><div id="tap-actions" class="tap-actions" role="group" aria-label="タップ操作"><button type="button" data-direction="1" aria-pressed="true"><span aria-hidden="true">＋</span> タッチで加算</button><button type="button" data-direction="-1" aria-pressed="false"><span aria-hidden="true">−</span> タッチで減算</button></div></div>
 <section class="panel summary">
@@ -26,10 +26,10 @@
 <div class="rates"><div><span>BIG確率</span><strong id="big-rate">—</strong></div><div><span>REG確率</span><strong id="reg-rate">—</strong></div><div class="combined"><span>合成確率</span><strong id="combined-rate">—</strong></div></div>
 </section>
 <div id="count-section"></div><button type="button" id="record-open-bottom" class="primary wide">実戦データを保存</button><p class="record-feedback" id="record-feedback" role="status"></p>
-<footer><span id="save-indicator">端末内に一時保存</span><span id="footer-version">v0.3.1</span></footer>
+<footer><span id="save-indicator">端末内に一時保存</span><span id="footer-version">v0.4.0</span></footer>
 </main>
-<dialog id="settings-dialog"><form method="dialog"><div class="dialog-top"><h2>操作設定</h2><button class="icon-button" value="close" aria-label="閉じる">×</button></div><label class="setting"><div><strong>タップ時の振動</strong><span>＋・−操作時に軽く振動します</span></div><input id="vibration" type="checkbox" role="switch"></label><p class="fine-print">端末やブラウザによっては振動しない場合があります。</p><label class="setting"><div><strong>ベルカウントを表示</strong><span>OFFにするとカウント画面から非表示</span></div><input id="show-bell" type="checkbox" role="switch"></label><p class="fine-print">非表示にしても入力済みの回数は保持されます。</p><button type="button" id="history-open" class="version-link"><span><strong>保存履歴</strong><small id="history-count">0件</small></span><span aria-hidden="true">›</span></button><button type="button" id="backup-open" class="version-link"><span><strong>バックアップ・復元</strong><small id="backup-status">未実施</small></span><span aria-hidden="true">›</span></button><button type="button" id="version-open" class="version-link"><span><strong>アプリ情報・アップデート</strong><small id="settings-version">v0.3.1</small></span><span aria-hidden="true">›</span></button><button class="primary wide" value="close">閉じる</button></form></dialog>
-<dialog id="version-dialog"><form method="dialog"><div class="dialog-top"><h2>アプリ情報・アップデート</h2><button class="icon-button" value="close" aria-label="閉じる">×</button></div><div class="version-data"><div><span>現在のバージョン</span><strong id="current-version">v0.3.1</strong></div><div><span>公開中の最新版</span><strong id="latest-version">未確認</strong></div></div><p class="version-status" id="version-status" role="status" aria-live="polite">更新を確認してください。</p><div class="update-actions"><button class="secondary wide" type="button" id="check-update">更新を確認</button><button class="primary wide" type="button" id="apply-update" disabled>最新版に更新</button></div><p class="fine-print">公開済みのバージョンに更新します。現在の入力データと設定は保持します。</p><button class="secondary wide" id="version-back" type="button">設定に戻る</button></form></dialog>
+<dialog id="settings-dialog"><form method="dialog"><div class="dialog-top"><h2>操作設定</h2><button class="icon-button" value="close" aria-label="閉じる">×</button></div><label class="setting"><div><strong>タップ時の振動</strong><span>＋・−操作時に軽く振動します</span></div><input id="vibration" type="checkbox" role="switch"></label><p class="fine-print">端末やブラウザによっては振動しない場合があります。</p><label class="setting"><div><strong>ベルカウントを表示</strong><span>OFFにするとカウント画面から非表示</span></div><input id="show-bell" type="checkbox" role="switch"></label><p class="fine-print">非表示にしても入力済みの回数は保持されます。</p><button type="button" id="history-open" class="version-link"><span><strong>保存履歴</strong><small id="history-count">0件</small></span><span aria-hidden="true">›</span></button><button type="button" id="backup-open" class="version-link"><span><strong>バックアップ・復元</strong><small id="backup-status">未実施</small></span><span aria-hidden="true">›</span></button><button type="button" id="version-open" class="version-link"><span><strong>アプリ情報・アップデート</strong><small id="settings-version">v0.4.0</small></span><span aria-hidden="true">›</span></button><button class="primary wide" value="close">閉じる</button></form></dialog>
+<dialog id="version-dialog"><form method="dialog"><div class="dialog-top"><h2>アプリ情報・アップデート</h2><button class="icon-button" value="close" aria-label="閉じる">×</button></div><div class="version-data"><div><span>現在のバージョン</span><strong id="current-version">v0.4.0</strong></div><div><span>公開中の最新版</span><strong id="latest-version">未確認</strong></div></div><p class="version-status" id="version-status" role="status" aria-live="polite">更新を確認してください。</p><div class="update-actions"><button class="secondary wide" type="button" id="check-update">更新を確認</button><button class="primary wide" type="button" id="apply-update" disabled>最新版に更新</button></div><p class="fine-print">公開済みのバージョンに更新します。現在の入力データと設定は保持します。</p><button class="secondary wide" id="version-back" type="button">設定に戻る</button></form></dialog>
 <dialog id="reset-dialog"><form method="dialog"><div class="dialog-top"><h2>カウントをリセット</h2><button class="icon-button" value="cancel" aria-label="閉じる">×</button></div><p><strong id="reset-machine-name">ニューキングハナハナV</strong>のカウントをすべて0に戻します。他の機種のデータは保持します。</p><div class="dialog-buttons"><button value="cancel" class="secondary">キャンセル</button><button id="reset-confirm" value="confirm" class="danger">リセットする</button></div></form></dialog>
 <dialog id="record-dialog" class="data-dialog">
 <form id="record-form">

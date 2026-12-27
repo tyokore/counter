@@ -1,7 +1,7 @@
 'use strict';
 const KEY='hana-counter-draft-v2';
 const LEGACY_KEY='hana-counter-draft-v1';
-const APP_VERSION='0.3.1';
+const APP_VERSION='0.4.0';
 const colors={
  Blue:{label:'青',color:'#7baaff'},Yellow:{label:'黄',color:'#f1d16d'},Green:{label:'緑',color:'#74dca0'},
  Red:{label:'赤',color:'#fa8392'},Purple:{label:'紫',color:'#c5a1f4'},Rainbow:{label:'虹',color:'#b6a1ee',rainbow:true}
@@ -29,6 +29,12 @@ const MACHINES={
 };
 // Dragon uses the same counter definitions as King, with its own stored draft.
 MACHINES.dragon={name:'ドラゴンハナハナ～閃光～',bigWatermelonGames:20,groups:MACHINES.king.groups};
+// Juggler groups use the same counter controls but per-normal-game rates.
+MACHINES.myJuggler={name:'マイジャグラー',family:'juggler',groups:[
+ {title:'通常時',note:'自分で回したゲーム数で計算',single:true,gameRate:true,items:[{key:'grape',label:'ぶどう',color:'#c5a1f4',decimals:2}]},
+ {title:'単独ボーナス',note:'自分の遊技G数を分母',gameRate:true,items:[{key:'singleBig',label:'単独BIG',color:'#fa8392'},{key:'singleReg',label:'単独REG',color:'#7baaff'}]},
+ {title:'チェリー重複ボーナス',note:'自分の遊技G数を分母',gameRate:true,items:[{key:'cherryBig',label:'チェリー重複BIG',color:'#fa8392'},{key:'cherryReg',label:'チェリー重複REG',color:'#7baaff'}]}
+]};
 const gameKeys=['startG','startBig','startReg','nowG','nowBig','nowReg'];
 const machineKeys=id=>[...gameKeys,...MACHINES[id].groups.flatMap(g=>g.items.map(i=>i.key))];
 const sanitize=v=>Math.min(999999,Math.max(0,Math.floor(Number(v)||0)));
@@ -68,7 +74,7 @@ function renderGame(){
  }
  $('game-fields').innerHTML=out;
 }
-function tile(item,group){const {key,label,color,rainbow}=item;const style=rainbow?'#b6a1ee':color||'var(--accent)';let out='<div class="count-tile'+(state.mode==='number'?' number-view':'')+'" style="--lamp:'+style+'"><div class="tile-label">'+(group.lamps?'<i class="'+(rainbow?'rainbow':'')+'"></i>':'')+label+'</div>';out+=state.mode==='number'?numInput(key,group.title+' '+label):tapButton(key,group.title+' '+label);if(group.lamps||group.single||key==='bigWatermelon')out+='<div class="stat" data-stat="'+key+'">—</div>';out+='</div>';return out}
+function tile(item,group){const {key,label,color,rainbow}=item;const style=rainbow?'#b6a1ee':color||'var(--accent)';let out='<div class="count-tile'+(state.mode==='number'?' number-view':'')+'" style="--lamp:'+style+'"><div class="tile-label">'+(group.lamps?'<i class="'+(rainbow?'rainbow':'')+'"></i>':'')+label+'</div>';out+=state.mode==='number'?numInput(key,group.title+' '+label):tapButton(key,group.title+' '+label);if(group.lamps||group.single||group.gameRate||key==='bigWatermelon')out+='<div class="stat" data-stat="'+key+'">—</div>';out+='</div>';return out}
 function refreshDirection(){
  $('tap-actions').hidden=state.mode!=='counter';
  $('game-note').textContent=state.mode==='counter'?'G数は直接入力・BIG/REGはタップ':'台の表示数値を入力';
@@ -79,7 +85,7 @@ function refreshDirection(){
   b.disabled=direction===-1?n(b.dataset.tapKey)<=0:n(b.dataset.tapKey)>=999999;
  });
 }
-function render(){document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));renderGame();const menu=$('machine-select');if(menu)menu.value=state.machine;const resetName=$('reset-machine-name');if(resetName)resetName.textContent=activeMachine().name;$('count-section').innerHTML=activeMachine().groups.filter(g=>state.showBell||!g.items.some(i=>i.key==='bell')).map(g=>'<section class="panel '+(g.single?'single':'')+'"><div class="section-title"><h2>'+g.title+'</h2><span class="section-note"'+(g.bonusDenom?' data-lamp-denom="'+g.bonusDenom+'"':'')+'>'+g.note+'</span></div><div class="tile-grid '+(g.lamps?'lamps':'')+'" style="--cols:'+g.items.length+'">'+g.items.map(i=>tile(i,g)).join('')+'</div>'+(g.bonusDenom?'<p class="warning" data-lamp-warning="'+g.bonusDenom+'" hidden></p>':'')+(g.retro?'<p class="subnote" id="retro-stat">発生割合 —</p>':'')+'</section>').join('');$('vibration').checked=state.vibration;$('show-bell').checked=state.showBell;refresh()}
+function render(){document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));renderGame();const menu=$('machine-select');if(menu)menu.value=state.machine;const resetName=$('reset-machine-name');if(resetName)resetName.textContent=activeMachine().name;$('count-section').innerHTML=activeMachine().groups.filter(g=>state.showBell||!g.items.some(i=>i.key==='bell')).map(g=>'<section class="panel '+(g.single?'single':'')+'"><div class="section-title"><h2>'+g.title+'</h2><span class="section-note"'+(g.bonusDenom?' data-lamp-denom="'+g.bonusDenom+'"':'')+'>'+g.note+'</span></div><div class="tile-grid '+(g.lamps?'lamps':'')+'" style="--cols:'+g.items.length+'">'+g.items.map(i=>tile(i,g)).join('')+'</div>'+(g.bonusDenom?'<p class="warning" data-lamp-warning="'+g.bonusDenom+'" hidden></p>':'')+(g.retro?'<p class="subnote" id="retro-stat">発生割合 —</p>':'')+'</section>').join('')+(activeMachine().family==='juggler'?'<p id="bonus-breakdown-warning" class="warning" hidden></p><p class="subnote juggler-note">ボーナス内訳は上のBIG・REG回数と別に入力してください。</p>':'');$('vibration').checked=state.vibration;$('show-bell').checked=state.showBell;refresh()}
 function refresh(){
  const g=n('nowG')-n('startG'),b=n('nowBig')-n('startBig'),r=n('nowReg')-n('startReg'),valid=g>=0&&b>=0&&r>=0;
  $('game-warning').hidden=valid;
@@ -88,8 +94,19 @@ function refresh(){
  $('big-rate').textContent=valid?rate(g,b):'—';$('reg-rate').textContent=valid?rate(g,r):'—';$('combined-rate').textContent=valid?rate(g,b+r):'—';
  const bigWatermelonTrials=b*activeMachine().bigWatermelonGames;
  const bigWatermelonStat=document.querySelector('[data-stat="bigWatermelon"]');
- bigWatermelonStat.textContent='確率 '+(n('bigWatermelon')>bigWatermelonTrials||bigWatermelonTrials<=0?'—':rate(bigWatermelonTrials,n('bigWatermelon')));
+ if(bigWatermelonStat&&activeMachine().bigWatermelonGames)bigWatermelonStat.textContent='確率 '+(n('bigWatermelon')>bigWatermelonTrials||bigWatermelonTrials<=0?'—':rate(bigWatermelonTrials,n('bigWatermelon')));
  const bellStat=document.querySelector('[data-stat="bell"]');if(bellStat)bellStat.textContent='ベル確率 '+(g>=0?rate(g,n('bell'),2):'—');
+ for(const group of activeMachine().groups.filter(group=>group.gameRate)){
+  for(const item of group.items){
+   const stat=document.querySelector('[data-stat="'+item.key+'"]');
+   if(stat)stat.textContent='確率 '+(g>=0?rate(g,n(item.key),item.decimals??1):'—');
+  }
+ }
+ if(activeMachine().family==='juggler'){
+  const warning=$('bonus-breakdown-warning');
+  warning.hidden=!valid||(n('singleBig')+n('cherryBig')<=b&&n('singleReg')+n('cherryReg')<=r);
+  warning.textContent='ボーナス内訳の合計が自分のBIG・REG回数を超えています。遊技データを確認してください。';
+ }
  for(const group of activeMachine().groups.filter(g=>g.lamps)){
   const total=group.items.reduce((s,i)=>s+n(i.key),0);
   // Post-bonus hibiscus rates are conditional on the corresponding bonus count during the session.
@@ -103,7 +120,7 @@ function refresh(){
    warning.textContent=denom<0?'現在のボーナス回数を確認してください。':'ランプ回数の合計が'+group.bonusDenom+'回数を超えています。';
   }
  }
- const retro=$('retro-stat');if(retro){const trials=n('retroTrials'),hits=n('retroHits');retro.textContent=hits>trials?'発生回数が条件回数を超えています。':'発生割合 '+percent(hits,trials);retro.classList.toggle('invalid',hits>trials)}
+ const retro=$('retro-stat');if(retro&&activeMachine().groups.some(group=>group.retro)){const trials=n('retroTrials'),hits=n('retroHits');retro.textContent=hits>trials?'発生回数が条件回数を超えています。':'発生割合 '+percent(hits,trials);retro.classList.toggle('invalid',hits>trials)}
  refreshDirection();
 }
 function update(key,v,fromStep=false){if(!machineKeys(state.machine).includes(key))return;const value=sanitize(v);if(n(key)===value)return;state.counts[key]=value;if(fromStep){vibrate();const input=document.querySelector('[data-num="'+key+'"]');if(input)input.value=String(value);const el=document.querySelector('[data-value="'+key+'"]');if(el)el.textContent=String(value);$('announcement').textContent=value+' 回'}refresh();save()}
@@ -200,7 +217,7 @@ function writeArchive(next){
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const totals=c=>({g:c.nowG-c.startG,b:c.nowBig-c.startBig,r:c.nowReg-c.startReg});
 const numLocale=v=>v.toLocaleString('ja-JP');
-const settingOptions=()=>settingsValues.map(v=>'<option value="'+v+'">'+(v||'未入力')+'</option>').join('');
+const settingOptions=(machine)=>settingsValues.filter(v=>machine!=='myJuggler'||v!=='V').map(v=>'<option value="'+v+'">'+(v||'未入力')+'</option>').join('');
 function statsMarkup(c){
  const {g,b,r}=totals(c);
  return '<div class="record-stats">'+[['遊技G',numLocale(g)],['BIG',b],['REG',r],['合成',rate(g,b+r)]].map(([label,value],i)=>'<div><span>'+label+'</span><strong'+(i===3?' class="accent"':'')+'>'+esc(value)+'</strong></div>').join('')+'</div>';
@@ -224,6 +241,7 @@ function openRecord(record=null){
  $('record-title').textContent=record?'実戦データを編集':'実戦データを保存';
  $('record-machine').textContent=MACHINES[draft.machine].name;
  $('record-preview').innerHTML=statsMarkup(draft.counts);
+ for(const k of ['estimated','confirmed'])$('record-'+k).innerHTML=settingOptions(draft.machine);
  for(const k of ['estimated','confirmed','note'])$('record-'+k).value=draft[k];
  $('record-count-edit').hidden=!record;
  $('record-count-edit').innerHTML=record?editCountMarkup(record.machine,record.counts):'';
@@ -268,6 +286,7 @@ function detailGroups(r){
    const amount=c[i.key];let stat='';
    if(i.key==='bell')stat=r.showBell?rate(g,amount,2):'—';
    else if(i.key==='bigWatermelon')stat=amount>b*m.bigWatermelonGames?'—':rate(b*m.bigWatermelonGames,amount);
+   else if(group.gameRate)stat=rate(g,amount,i.decimals??1);
    else if(group.lamps)stat=percent(amount,denom);
    else if(i.key==='retroHits')stat=amount>c.retroTrials?'—':percent(amount,c.retroTrials);
    html+=rows(i.label,amount+'回',stat);
@@ -294,15 +313,15 @@ function downloadFile(name,text,type){
 }
 function exportCSV(){
  const keys=[...new Set(Object.keys(MACHINES).flatMap(machineKeys))];
- const labels={startG:'打ち始めG',startBig:'打ち始めBIG',startReg:'打ち始めREG',nowG:'現在G',nowBig:'現在BIG',nowReg:'現在REG',bell:'ベル',bigWatermelon:'BIGスイカ',regWatermelon:'REGスイカ',retroTrials:'レトロ条件回数',retroHits:'レトロ発生回数'};
+ const labels={startG:'打ち始めG',startBig:'打ち始めBIG',startReg:'打ち始めREG',nowG:'現在G',nowBig:'現在BIG',nowReg:'現在REG',bell:'ベル',bigWatermelon:'BIGスイカ',regWatermelon:'REGスイカ',retroTrials:'レトロ条件回数',retroHits:'レトロ発生回数',grape:'ぶどう',singleBig:'単独BIG',singleReg:'単独REG',cherryBig:'チェリー重複BIG',cherryReg:'チェリー重複REG'};
  for(const p of ['side','big','reg'])for(const [color,v] of Object.entries(colors))labels[p+color]=({side:'サイドランプ',big:'BIGランプ',reg:'REGランプ'}[p])+v.label;
  const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
- const header=['機種','推定設定','確定設定','備考','遊技G','自分のBIG','自分のREG','BIG確率','REG確率','合成確率','ベル表示','ベル確率','BIGスイカ確率',...keys.map(k=>labels[k]||k)];
- const lines=filteredRecords().map(r=>{const {g,b,r:reg}=totals(r.counts),c=r.counts;return [MACHINES[r.machine].name,r.estimated,r.confirmed,r.note,g,b,reg,rate(g,b),rate(g,reg),r.showBell?'ON':'OFF',r.showBell?rate(g,c.bell,2):'—',c.bigWatermelon>b*MACHINES[r.machine].bigWatermelonGames?'—':rate(b*MACHINES[r.machine].bigWatermelonGames,c.bigWatermelon),...keys.map(k=>c[k]??'')]});
+ const header=['機種','推定設定','確定設定','備考','遊技G','自分のBIG','自分のREG','BIG確率','REG確率','合成確率','ベル表示','ベル確率','BIGスイカ確率','ぶどう確率','単独BIG確率','単独REG確率','チェリー重複BIG確率','チェリー重複REG確率',...keys.map(k=>labels[k]||k)];
+ const lines=filteredRecords().map(r=>{const {g,b,r:reg}=totals(r.counts),c=r.counts;return [MACHINES[r.machine].name,r.estimated,r.confirmed,r.note,g,b,reg,rate(g,b),rate(g,reg),Object.hasOwn(c,'bell')?(r.showBell?'ON':'OFF'):'',Object.hasOwn(c,'bell')?(r.showBell?rate(g,c.bell,2):'—'):'',Object.hasOwn(c,'bigWatermelon')?(c.bigWatermelon>b*MACHINES[r.machine].bigWatermelonGames?'—':rate(b*MACHINES[r.machine].bigWatermelonGames,c.bigWatermelon)):'',...['grape','singleBig','singleReg','cherryBig','cherryReg'].map(k=>Object.hasOwn(c,k)?rate(g,c[k],k==='grape'?2:1):''),...keys.map(k=>c[k]??'')]});
  downloadFile('HANA_COUNTER_history.csv','\uFEFF'+[header,...lines].map(row=>row.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
-function normalizeDraft(d){
- if(!isObject(d)||!knownMachine(d.machine)||!isObject(d.drafts)||!['counter','number'].includes(d.mode)||typeof d.vibration!=='boolean'||typeof d.showBell!=='boolean'||!Object.keys(MACHINES).every(id=>validCounts(id,d.drafts[id])))throw Error('invalid draft');
+function normalizeDraft(d,allowMissingJuggler=false){
+ if(!isObject(d)||!knownMachine(d.machine)||!isObject(d.drafts)||!['counter','number'].includes(d.mode)||typeof d.vibration!=='boolean'||typeof d.showBell!=='boolean'||!Object.keys(MACHINES).every(id=>validCounts(id,d.drafts[id])||(allowMissingJuggler&&id==='myJuggler'&&!Object.hasOwn(d.drafts,id))))throw Error('invalid draft');
  return {machine:d.machine,drafts:Object.fromEntries(Object.keys(MACHINES).map(id=>[id,defaults(id,d.drafts[id])])),mode:d.mode,vibration:d.vibration,showBell:d.showBell};
 }
 function openBackup(){
@@ -328,7 +347,7 @@ async function restoreBackup(file){
   if(file.size>20*1024*1024)throw Error('file size');
   const p=JSON.parse(await file.text());
   if(!isObject(p)||p.format!=='HANA_COUNTER_BACKUP'||p.schema!==1)throw Error('invalid format');
-  const next=normalizeArchive(p.archive),draft=normalizeDraft(p.draft);
+  const next=normalizeArchive(p.archive),draft=normalizeDraft(p.draft,isVersion(p.appVersion)&&compareVersion(p.appVersion,'0.4.0')<0);
   if(!confirm('現在の履歴・カウント・設定を、ファイル内の履歴 '+next.records.length+'件と入力データに置き換えます。復元しますか？'))return;
   const oldDraft=localStorage.getItem(KEY),oldArchive=localStorage.getItem(ARCHIVE_KEY);
   try{
