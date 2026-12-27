@@ -1,5 +1,5 @@
-const CACHE='hana-counter-v0.4.0';
-const ASSETS=['./','./index.html','./style.css?v=0.4.0','./app.js?v=0.4.0','./manifest.webmanifest','./manifest.webmanifest?v=0.4.0','./icon-192-v2.png','./icon-512-v2.png','./icon-maskable-v2.png'];
+const CACHE='hana-counter-v0.4.3';
+const ASSETS=['./','./index.html','./style.css?v=0.4.3','./app.js?v=0.4.3','./manifest.webmanifest','./manifest.webmanifest?v=0.4.3','./counter-log-icon-192.png','./counter-log-icon-512.png','./counter-log-icon-maskable.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('hana-counter-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

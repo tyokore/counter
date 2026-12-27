@@ -32,3 +32,5 @@ button[data-tap-key]:disabled{opacity:.55}
 .history-filters{grid-template-columns:1fr}.history-card .history-head{margin-bottom:9px}.history-card .history-head strong{min-width:0;overflow-wrap:anywhere}#history-settings-back{margin-top:8px}
 
 .juggler-note{margin:5px 2px 15px}
+
+img.brand-mark{object-fit:contain;background:transparent;border-radius:0}

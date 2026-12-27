@@ -1,7 +1,7 @@
 'use strict';
 const KEY='hana-counter-draft-v2';
 const LEGACY_KEY='hana-counter-draft-v1';
-const APP_VERSION='0.4.0';
+const APP_VERSION='0.4.3';
 const colors={
  Blue:{label:'青',color:'#7baaff'},Yellow:{label:'黄',color:'#f1d16d'},Green:{label:'緑',color:'#74dca0'},
  Red:{label:'赤',color:'#fa8392'},Purple:{label:'紫',color:'#c5a1f4'},Rainbow:{label:'虹',color:'#b6a1ee',rainbow:true}
@@ -35,6 +35,15 @@ MACHINES.myJuggler={name:'マイジャグラー',family:'juggler',groups:[
  {title:'単独ボーナス',note:'自分の遊技G数を分母',gameRate:true,items:[{key:'singleBig',label:'単独BIG',color:'#fa8392'},{key:'singleReg',label:'単独REG',color:'#7baaff'}]},
  {title:'チェリー重複ボーナス',note:'自分の遊技G数を分母',gameRate:true,items:[{key:'cherryBig',label:'チェリー重複BIG',color:'#fa8392'},{key:'cherryReg',label:'チェリー重複REG',color:'#7baaff'}]}
 ]};
+// Other Juggler models share the counter definitions, never their saved counts.
+for(const [id,name] of Object.entries({
+ imJuggler:'アイムジャグラー',
+ funkyJuggler:'ファンキージャグラー',
+ misterJuggler:'ミスタージャグラー',
+ ultraMiracleJuggler:'ウルトラミラクルジャグラー'
+}))MACHINES[id]={name,family:'juggler',groups:MACHINES.myJuggler.groups};
+// Missing drafts are permitted only for machines introduced after a backup was made.
+const introducedVersions={myJuggler:'0.4.0',imJuggler:'0.4.1',funkyJuggler:'0.4.1',misterJuggler:'0.4.1',ultraMiracleJuggler:'0.4.1'};
 const gameKeys=['startG','startBig','startReg','nowG','nowBig','nowReg'];
 const machineKeys=id=>[...gameKeys,...MACHINES[id].groups.flatMap(g=>g.items.map(i=>i.key))];
 const sanitize=v=>Math.min(999999,Math.max(0,Math.floor(Number(v)||0)));
@@ -217,7 +226,7 @@ function writeArchive(next){
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const totals=c=>({g:c.nowG-c.startG,b:c.nowBig-c.startBig,r:c.nowReg-c.startReg});
 const numLocale=v=>v.toLocaleString('ja-JP');
-const settingOptions=(machine)=>settingsValues.filter(v=>machine!=='myJuggler'||v!=='V').map(v=>'<option value="'+v+'">'+(v||'未入力')+'</option>').join('');
+const settingOptions=(machine)=>settingsValues.filter(v=>MACHINES[machine]?.family!=='juggler'||v!=='V').map(v=>'<option value="'+v+'">'+(v||'未入力')+'</option>').join('');
 function statsMarkup(c){
  const {g,b,r}=totals(c);
  return '<div class="record-stats">'+[['遊技G',numLocale(g)],['BIG',b],['REG',r],['合成',rate(g,b+r)]].map(([label,value],i)=>'<div><span>'+label+'</span><strong'+(i===3?' class="accent"':'')+'>'+esc(value)+'</strong></div>').join('')+'</div>';
@@ -318,10 +327,11 @@ function exportCSV(){
  const quote=v=>{let s=String(v??'');if(/^[\s]*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
  const header=['機種','推定設定','確定設定','備考','遊技G','自分のBIG','自分のREG','BIG確率','REG確率','合成確率','ベル表示','ベル確率','BIGスイカ確率','ぶどう確率','単独BIG確率','単独REG確率','チェリー重複BIG確率','チェリー重複REG確率',...keys.map(k=>labels[k]||k)];
  const lines=filteredRecords().map(r=>{const {g,b,r:reg}=totals(r.counts),c=r.counts;return [MACHINES[r.machine].name,r.estimated,r.confirmed,r.note,g,b,reg,rate(g,b),rate(g,reg),Object.hasOwn(c,'bell')?(r.showBell?'ON':'OFF'):'',Object.hasOwn(c,'bell')?(r.showBell?rate(g,c.bell,2):'—'):'',Object.hasOwn(c,'bigWatermelon')?(c.bigWatermelon>b*MACHINES[r.machine].bigWatermelonGames?'—':rate(b*MACHINES[r.machine].bigWatermelonGames,c.bigWatermelon)):'',...['grape','singleBig','singleReg','cherryBig','cherryReg'].map(k=>Object.hasOwn(c,k)?rate(g,c[k],k==='grape'?2:1):''),...keys.map(k=>c[k]??'')]});
- downloadFile('HANA_COUNTER_history.csv','\uFEFF'+[header,...lines].map(row=>row.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+ downloadFile('COUNTER_LOG_history.csv','\uFEFF'+[header,...lines].map(row=>row.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
-function normalizeDraft(d,allowMissingJuggler=false){
- if(!isObject(d)||!knownMachine(d.machine)||!isObject(d.drafts)||!['counter','number'].includes(d.mode)||typeof d.vibration!=='boolean'||typeof d.showBell!=='boolean'||!Object.keys(MACHINES).every(id=>validCounts(id,d.drafts[id])||(allowMissingJuggler&&id==='myJuggler'&&!Object.hasOwn(d.drafts,id))))throw Error('invalid draft');
+function normalizeDraft(d,backupVersion=null){
+ const mayBeMissing=id=>Boolean(introducedVersions[id]&&isVersion(backupVersion)&&compareVersion(backupVersion,introducedVersions[id])<0&&!Object.hasOwn(d.drafts,id));
+ if(!isObject(d)||!knownMachine(d.machine)||!isObject(d.drafts)||!['counter','number'].includes(d.mode)||typeof d.vibration!=='boolean'||typeof d.showBell!=='boolean'||!Object.keys(MACHINES).every(id=>validCounts(id,d.drafts[id])||mayBeMissing(id)))throw Error('invalid draft');
  return {machine:d.machine,drafts:Object.fromEntries(Object.keys(MACHINES).map(id=>[id,defaults(id,d.drafts[id])])),mode:d.mode,vibration:d.vibration,showBell:d.showBell};
 }
 function openBackup(){
@@ -331,7 +341,7 @@ function downloadBackup(){
  if(archiveBlocked)return;
  try{
   const payload={format:'HANA_COUNTER_BACKUP',schema:1,appVersion:APP_VERSION,archive:{...archive,lastBackup:Date.now(),snoozeUntil:0},draft:normalizeDraft(state)};
-  downloadFile('HANA_COUNTER_backup_'+new Date().toLocaleDateString('sv-SE')+'.json',JSON.stringify(payload,null,2),'application/json');
+  downloadFile('COUNTER_LOG_backup_'+new Date().toLocaleDateString('sv-SE')+'.json',JSON.stringify(payload,null,2),'application/json');
   pendingDownload=true;$('backup-confirm-box').hidden=false;$('backup-message').textContent='ファイルの保存操作を開始しました。';
  }catch(e){$('backup-message').textContent='バックアップファイルを作成できませんでした。'}
 }
@@ -347,7 +357,7 @@ async function restoreBackup(file){
   if(file.size>20*1024*1024)throw Error('file size');
   const p=JSON.parse(await file.text());
   if(!isObject(p)||p.format!=='HANA_COUNTER_BACKUP'||p.schema!==1)throw Error('invalid format');
-  const next=normalizeArchive(p.archive),draft=normalizeDraft(p.draft,isVersion(p.appVersion)&&compareVersion(p.appVersion,'0.4.0')<0);
+  const next=normalizeArchive(p.archive),draft=normalizeDraft(p.draft,p.appVersion);
   if(!confirm('現在の履歴・カウント・設定を、ファイル内の履歴 '+next.records.length+'件と入力データに置き換えます。復元しますか？'))return;
   const oldDraft=localStorage.getItem(KEY),oldArchive=localStorage.getItem(ARCHIVE_KEY);
   try{
@@ -360,7 +370,7 @@ async function restoreBackup(file){
   Object.assign(state,draft);archive=next;archiveBlocked=false;pendingDownload=false;$('backup-confirm-box').hidden=true;direction=1;render();updateArchiveUI();
   $('backup-message').textContent='復元しました（履歴 '+archive.records.length+'件）。';
   $('record-feedback').textContent='バックアップから復元しました。';
- }catch(e){$('backup-message').textContent='復元できませんでした。HANA COUNTERの正常なバックアップファイルと空き容量を確認してください。'}
+ }catch(e){$('backup-message').textContent='復元できませんでした。COUNTER LOG（旧HANA COUNTER）の正常なバックアップファイルと空き容量を確認してください。'}
 }
 function backupDue(now=Date.now()){return !archiveBlocked&&now-(archive.lastBackup||archive.firstUse)>=INTERVAL&&now>=archive.snoozeUntil}
 function snoozeBackup(){const tomorrow=new Date();tomorrow.setHours(24,0,0,0);writeArchive({...archive,snoozeUntil:tomorrow.getTime()})}
